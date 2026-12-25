@@ -14,7 +14,9 @@ This repository contains **only our final selected `H20` solution** (`wide+votes
 
 Predictions are evaluated with **Curve-PQ** over non-overlapping **1,600-pixel depth windows** (at most **300 curves per well**, max **2 × 10⁶ px** arc length per curve):
 
-$$\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{spurious}}$$
+```math
+\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{spurious}}
+```
 
 Well scores are averaged across non-empty ground-truth windows, and the final competition score is the mean across wells.
 
@@ -24,33 +26,25 @@ Well scores are averaged across non-empty ground-truth windows, and the final co
 
 `H20` starts from upstream curve predictions (based on [MatveyVarfolomeev's Apache-2.0 Risk-Aware Curve Editing](https://www.kaggle.com/code/matveyvarfolomeev/rogii-curve-pq-risk-aware-curve-editing) and refined through stage-D geometry preprocessing), and targets **three orthogonal failure modes** of wellbore polyline extraction without touching raw raster inference or risking destructive merges:
 
-1. **Fragmented curve identities inside a 1,600-px window (`wide`)**: One continuous curve broken by a crossing or fade-out creates both a `missed` penalty (shorter F-score) and a `spurious` penalty (extra fragment). `H20` joins complementary fragments **only** when they do not collide in any other window and both ends exceed a minimum depth span (`>= 48` rows).
-2. **Missing tracks in dense depth windows (`votes`)**: When a window contains fewer long curves than its neighboring windows, an independent auxiliary model (`59940903`, from our standalone `m5a`/`mp300` pipeline) can recover genuinely missing parallel tracks—strictly gated by depth-grid coverage, novelty distance, and count deficit.
+1. **Fragmented curve identities inside a 1,600-px window (`wide`)**: One continuous curve broken by a crossing or fade-out creates both a `missed` penalty (lower F-score) and a `spurious` penalty (extra fragment). `H20` joins complementary fragments **only** when they do not collide in any other window and both ends exceed a minimum depth span (`>= 48` rows).
+2. **Missing tracks in dense depth windows (`votes`)**: When a window contains fewer long curves than its neighboring windows, an independent auxiliary model (`59940903`, from our standalone `m5a`/`mp300` pipeline) can recover genuinely missing parallel tracks — strictly gated by depth-grid coverage, novelty distance, and count deficit.
 3. **Opposite geometric biases between sampled and dense strokes (`multi` + `edge`)**:
    - **Regularly sampled curves (`step = 2` or `4` rows)** slightly under-shoot sharp bends due to discrete sampling, so `multi` restores curvature with a positive, bounded 1-step + 2-step discrete Laplacian.
    - **Dense repeated-depth strokes** contain paired left/right edge vertices on the same row that over-widen the stroke envelope, so `edge` pulls paired endpoints slightly **inward** toward the centerline while preserving depth `y`.
 
-```text
-Upstream Predictions (59986757)                     Auxiliary Model (59940903)
-  │                                                   │
-  ▼                                                   ▼
-Base Stage-D Preprocessing (geometry.py + methods.py)  +0.5 px vertical shift
-  gaps('initial' -> 'dense') -> adjust('wide')        recovery.suggest()
-  -> apply('tiny+same+long+mix')                      -> filter (rank<2, deficit>rank, nov>0.4, span>=250)
-  │                                                   -> identical Stage-D preprocessing
-  └──────────────────────────┬────────────────────────┘
-                             ▼
-                  H20 Policy: wide+votes+multi+edge (h20_pipeline.py / optimize.py)
-                    [1] wide  : separation.connect(curves, 'wide')
-                    [2] votes : recovery.supplement(curves, hints, 'votes')
-                    [3] multi : optimize.detail(seg, 'multi')
-                    [4] edge  : separation.reshape(seg, 'edge')
-                             │
-                             ▼
-                 Official Parser Check (metric._parse_curves)
-                             │
-                             ▼
-               Submission 60151445 -> Private 0.8634 / Public 0.8555
+```mermaid
+flowchart TD
+    A["Upstream Predictions (59986757)"] --> B["Stage-D Preprocessing: geometry.py + methods.py"]
+    C["Auxiliary Model (59940903)"] --> D["Vertical Shift (+0.5 px) & recovery.suggest()"]
+    D --> E["Filter: rank ≤ 1, deficit > rank, novelty > 0.4, span ≥ 250"]
+    E --> F["Same Stage-D Preprocessing"]
+    B --> G["Stage 1 (wide): separation.connect(curves, 'wide')"]
+    F --> H["Stage 2 (votes): recovery.supplement(curves, hints, 'votes')"]
+    G --> H
+    H --> I["Stage 3 (multi): optimize.detail(seg, 'multi')"]
+    I --> J["Stage 4 (edge): separation.reshape(seg, 'edge')"]
+    J --> K["Official Parser Check: metric._parse_curves()"]
+    K --> L["Submission 60151445 (Private 0.8634 / Public 0.8555)"]
 ```
 
 ---
@@ -62,13 +56,21 @@ Base Stage-D Preprocessing (geometry.py + methods.py)  +0.5 px vertical shift
 Before `H20` runs, both the primary predictions and any recovered auxiliary fragments pass through the same geometry normalization (`preprocess_base_d()` in [`src/h20_pipeline.py`](src/h20_pipeline.py)) so their stroke profiles match:
 
 - **`gaps(parts, 'initial')` & `gaps(parts, 'dense')`** ([`src/geometry.py`](src/geometry.py)): Connects same-window segments (`0 < dy <= 90`, `|dx| <= 12 + 3 * dy`) when **both** endpoints contain repeated-depth samples (`np.any(np.diff(y) == 0)`).
-- **`adjust(a, 'wide')`** ([`src/geometry.py`](src/geometry.py)): For three consecutive points spanning `0 <= y_{i+1} - y_{i-1} <= 2` that form a lateral zig-zag (`d_1 * d_2 > 0`, where `d_1 = x_i - x_{i-1}` and `d_2 = x_i - x_{i+1}`), pulls the interior vertex inward:
-  $$\Delta x_i = -\operatorname{sign}(d_1) \cdot \operatorname{clip}\bigl((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\bigr)$$
+- **`adjust(a, 'wide')`** ([`src/geometry.py`](src/geometry.py)): For three consecutive points spanning `0 <= y[i+1] - y[i-1] <= 2` that form a lateral zig-zag ($d_1 \cdot d_2 > 0$, where $d_1 = x_i - x_{i-1}$ and $d_2 = x_i - x_{i+1}$), pulls the interior vertex inward:
+
+```math
+\Delta x_i = -\mathrm{sign}(d_1) \cdot \mathrm{clip}\left((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\right)
+```
+
 - **`apply(curves, 'tiny+same+long+mix')`** ([`src/methods.py`](src/methods.py)):
   - `tiny`, `same`, `long`: Closes micro-gaps (`0 < dy <= 48`, `|dx| <= 14 + 5 * dy`), slight back-steps (`-2 <= dy <= 0`, `|dx| < 25`), and longer dense-to-dense gaps (`0 < dy <= 300`, `|dx| <= 36 + 0.25 * dy`).
-  - `mix`: Blends three normal-direction refinement estimators on repeated-depth strokes:
-    $$z_{\text{mix}} = 0.45 \cdot \text{perp} + 0.35 \cdot \text{multiscale} + 0.20 \cdot \text{across}$$
-    where `perp` shifts zig-zag vertices inward along the 9-row smoothed normal, `multiscale` pulls paired same-depth endpoints inward weighted by 3-row vs. 9-row tangent coherence, and `across` applies a pure lateral inward pull bounded to `3 px`. Depth `y` is clipped strictly inside its original 1,600-px window `[low, low + 1599.999]`.
+  - `mix`: Blends three normal-direction refinement estimators on repeated-depth strokes, where `perp` shifts zig-zag vertices inward along the 9-row smoothed normal, `multiscale` pulls paired same-depth endpoints inward weighted by 3-row vs. 9-row tangent coherence, and `across` applies a pure lateral inward pull bounded to `3 px`:
+
+```math
+z_{\text{mix}} = 0.45 \cdot z_{\text{perp}} + 0.35 \cdot z_{\text{multiscale}} + 0.20 \cdot z_{\text{across}}
+```
+
+Depth `y` is clipped strictly inside its original 1,600-px window `[low, low + 1599.999]`.
 
 ---
 
@@ -85,7 +87,11 @@ Before `H20` runs, both the primary predictions and any recovered auxiliary frag
 - **Greedy conflict-free union-find**:
   - Candidates are sorted by `dx + 0.2 * gap`.
   - Two curve roots `a = root(i)` and `b = root(j)` are merged **only if** neither endpoint is already reused (`('e', i)` and `('s', j)`) **and** they do not coexist in any other window:
-    $$\text{windows}(a) \cap \text{windows}(b) = \{t\}$$
+
+```math
+\text{windows}(a) \cap \text{windows}(b) = \{t\}
+```
+
 - **Effect on 1,000 test wells**: **51** validated merges across **46** wells.
 
 ---
@@ -106,20 +112,31 @@ Both the primary prediction (`main`) and the auxiliary prediction (`second`, ver
 2. **Preprocessing alignment (`prepare_aux_hints()` in [`src/h20_pipeline.py`](src/h20_pipeline.py))**:
    - Keeps only proposals with `rank < 2`, `rank < deficit`, `novelty > 0.4`, and `span >= 250`, then applies the exact same Stage-D preprocessing (`gaps` → `wide` → `tiny+same+long+mix`).
 3. **Final strict voting gate (`supplement(curves, hints, 'votes')`)**:
-   - Requires **both** the neighboring-window count deficit and the auxiliary model's track surplus to agree:
-     $$\text{rank} < \min(\text{deficit},\; \text{lead}), \quad \text{rank} < 2, \quad \text{novelty} > 0.55, \quad \text{span} \ge 310$$
-   - Notice the **blank-gap preservation**: recovered parts are appended as separate segments sorted by `y` so null gaps are never bridged synthetically.
+   - Requires **both** the neighboring-window count deficit and the auxiliary model's track surplus to agree, and preserves blank gaps by appending recovered segments sorted by `y`:
+
+```math
+\text{rank} < \min(\text{deficit},\; \text{lead}), \quad \text{rank} < 2, \quad \text{novelty} > 0.55, \quad \text{span} \ge 310
+```
+
 - **Effect on 1,000 test wells**: **236** tracks recovered from 4,176 raw proposals across **106** wells.
 
 ---
 
 ### 3. Stage 3 — Multiscale Sampled-Extrema Restoration (`multi`, [`src/optimize.py`](src/optimize.py))
 
-Applied strictly to regularly sampled segments (`len(a) >= 8`) where more than `80%` of consecutive depth steps equal `step = 4` (or `step = 2`). For every valid interior point `i` where `dy_{i-1} = dy_i = step`:
+Applied strictly to regularly sampled segments (`len(a) >= 8`) where more than `80%` of consecutive depth steps equal `step = 4` (or `step = 2`). For every valid interior point `i` where `dy[i-1] = dy[i] = step`:
 
-$$x_i' = x_i + \operatorname{clip}\!\Bigl(0.09\,\underbrace{(2x_i - x_{i-1} - x_{i+1})}_{\text{1-step curvature}} + 0.03\,\underbrace{(2x_i - x_{i-2} - x_{i+2})}_{\text{2-step curvature}},\; -1.65,\; +1.65\Bigr)$$
+```math
+x_i' = x_i + \mathrm{clip}\left(0.09 \cdot L_1(i) + 0.03 \cdot L_2(i),\; -1.65,\; 1.65\right)
+```
 
-(The 2-step term applies to `i ∈ [2, n - 3]`.) Because the sign is **positive**, local peaks and troughs slightly push outward—counteracting corner-rounding introduced by coarse 2-px or 4-px vertical sampling—while `y` coordinates remain untouched and outputs are rounded to `0.001 px`.
+where the 1-step and 2-step discrete curvature terms are:
+
+```math
+L_1(i) = 2x_i - x_{i-1} - x_{i+1}, \qquad L_2(i) = 2x_i - x_{i-2} - x_{i+2} \quad (2 \le i \le n - 3)
+```
+
+Because the sign is **positive**, local peaks and troughs push slightly outward — counteracting corner-rounding introduced by coarse 2-px or 4-px vertical sampling — while `y` coordinates remain untouched and outputs are rounded to `0.001 px`.
 
 ---
 
@@ -130,9 +147,11 @@ Applied only to dense strokes where repeated-depth rows exist (`len(unique_y_run
 - Computes the smoothed local double-sampling frequency `freq = uniform_filter1d(u != v, size=25)`.
 - Marks rows active when `u != v` **and** `freq > 0.24`.
 - Measures lateral width `width = |x_v - x_u| / hypot(1, k)` using the 5-row smoothed tangent slope `k`.
-- Pulls both endpoints **inward** horizontally (`dy = 0`) by:
-  $$\Delta x = \operatorname{clip}\bigl((\text{width} - 5) \cdot 0.22,\; 0,\; 1.2\bigr)$$
-  i.e., `x_u += s * Δx` and `x_v -= s * Δx` where `s = sign(x_v - x_u)`.
+- Pulls both endpoints **inward** horizontally (`dy = 0`) with `x_u += s * Δx` and `x_v -= s * Δx` where `s = sign(x_v - x_u)`:
+
+```math
+\Delta x = \mathrm{clip}\left((\text{width} - 5) \cdot 0.22,\; 0,\; 1.2\right)
+```
 
 - **Combined effect of Stages 3 + 4 on 1,000 test wells**: **52,723,643** vertices adjusted out of **247,416,083** total vertices.
 

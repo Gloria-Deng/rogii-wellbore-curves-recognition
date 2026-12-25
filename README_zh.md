@@ -14,7 +14,9 @@
 
 竞赛按互不重叠的 **1,600 像素深度窗口** 评估 **Curve-PQ**（每口井最多 **300 条曲线**，单条曲线弧长上限 **2 × 10⁶ px**）：
 
-$$\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{spurious}}$$
+```math
+\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{spurious}}
+```
 
 每口井对含真值窗口取平均，总分对所有测试井等权平均。
 
@@ -27,30 +29,22 @@ $$\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{
 1. **同一 1,600 px 窗口内的曲线身份断裂（`wide`）**：一条连续曲线在交叉或褪色处断开，会同时产生 `missed`（匹配 F 分下降）和 `spurious`（多出碎段）双重惩罚。`H20` 仅在两条片段**跨窗无身份冲突**且两端深度跨度均达标（`>= 48` 行）时接续。
 2. **密集深度窗口中的独立漏线（`votes`）**：当某窗口的长曲线条数少于相邻窗口时，引入独立辅助模型（我们自研 `m5a`/`mp300` 管线的 `59940903` 预测）补充确实缺失的并行曲线，并严格限制深度格覆盖率、新颖度距离和计数缺口。
 3. **规则采样曲线与密集重复采样笔画的相反几何偏差（`multi` + `edge`）**：
-   - **规则采样曲线（步长 `step = 2` 或 `4` 行）**在急弯处因离散采样而略微“切角”，`multi` 使用**正号有界**的一阶与二阶离散拉普拉斯算子恢复曲率极值。
+   - **规则采样曲线（步长 `step = 2` 或 `4` 行）**在急弯处因离散采样而略微“切角”，`multi` 使用**正号有界**的一步与二步离散拉普拉斯算子恢复曲率极值。
    - **密集重复采样笔画**在同一深度行上有左右成对边缘顶点，包络偏宽，`edge` 在保持深度 `y` 不变的前提下将成对端点略微**向内收缩**至中心线。
 
-```text
-上游主预测 (59986757)                                独立辅助模型预测 (59940903)
-  │                                                   │
-  ▼                                                   ▼
-D 版基础预处理 (geometry.py + methods.py)             y 坐标 +0.5 px 对齐
-  gaps('initial' -> 'dense') -> adjust('wide')        recovery.suggest()
-  -> apply('tiny+same+long+mix')                      -> 筛选 (rank<2, deficit>rank, nov>0.4, span>=250)
-  │                                                   -> 执行完全相同的 D 版预处理
-  └──────────────────────────┬────────────────────────┘
-                             ▼
-                  H20 策略: wide+votes+multi+edge (h20_pipeline.py / optimize.py)
-                    [1] wide  : separation.connect(curves, 'wide')
-                    [2] votes : recovery.supplement(curves, hints, 'votes')
-                    [3] multi : optimize.detail(seg, 'multi')
-                    [4] edge  : separation.reshape(seg, 'edge')
-                             │
-                             ▼
-                 官方解析器逐井校验 (metric._parse_curves)
-                             │
-                             ▼
-               提交 60151445 -> 私榜 0.8634 / 公榜 0.8555（第 172 名）
+```mermaid
+flowchart TD
+    A["上游主预测 (59986757)"] --> B["D 版基础预处理 (geometry.py + methods.py)"]
+    C["独立辅助模型 (59940903)"] --> D["纵向对齐 (+0.5 px) 与 recovery.suggest()"]
+    D --> E["预筛: rank ≤ 1, deficit > rank, novelty > 0.4, span ≥ 250"]
+    E --> F["执行相同的 D 版预处理"]
+    B --> G["第 1 步 wide: separation.connect(curves, 'wide')"]
+    F --> H["第 2 步 votes: recovery.supplement(curves, hints, 'votes')"]
+    G --> H
+    H --> I["第 3 步 multi: optimize.detail(seg, 'multi')"]
+    I --> J["第 4 步 edge: separation.reshape(seg, 'edge')"]
+    J --> K["官方解析器校验: metric._parse_curves()"]
+    K --> L["提交 60151445 (私榜 0.8634 / 公榜 0.8555, 第 172 名)"]
 ```
 
 ---
@@ -62,13 +56,21 @@ D 版基础预处理 (geometry.py + methods.py)             y 坐标 +0.5 px 对
 在 `H20` 四步执行前，主预测和辅助模型候选片段都会经过相同的几何归一化（见 [`src/h20_pipeline.py`](src/h20_pipeline.py) 中的 `preprocess_base_d()`），保证补线片段与主预测的形态分布一致：
 
 - **`gaps(parts, 'initial')` 与 `gaps(parts, 'dense')`**（[`src/geometry.py`](src/geometry.py)）：仅当相邻两段均出现同深度多点采样（`np.any(np.diff(y) == 0)`）且同属一个 1,600 px 窗口时，按 `0 < dy <= 90`、`|dx| <= 12 + 3 * dy` 接续断点。
-- **`adjust(a, 'wide')`**（[`src/geometry.py`](src/geometry.py)）：对跨度 `0 <= y_{i+1} - y_{i-1} <= 2` 且出现横向折返（`d_1 * d_2 > 0`，`d_1 = x_i - x_{i-1}`、`d_2 = x_i - x_{i+1}`）的连续三点，将中间顶点向内拉回：
-  $$\Delta x_i = -\operatorname{sign}(d_1) \cdot \operatorname{clip}\bigl((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\bigr)$$
+- **`adjust(a, 'wide')`**（[`src/geometry.py`](src/geometry.py)）：对跨度 `0 <= y[i+1] - y[i-1] <= 2` 且出现横向折返（$d_1 \cdot d_2 > 0$，其中 $d_1 = x_i - x_{i-1}$、$d_2 = x_i - x_{i+1}$）的连续三点，将中间顶点向内拉回：
+
+```math
+\Delta x_i = -\mathrm{sign}(d_1) \cdot \mathrm{clip}\left((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\right)
+```
+
 - **`apply(curves, 'tiny+same+long+mix')`**（[`src/methods.py`](src/methods.py)）：
   - `tiny`、`same`、`long`：分别闭合极短断点（`0 < dy <= 48`、`|dx| <= 14 + 5 * dy`）、微小回退（`-2 <= dy <= 0`、`|dx| < 25`）及较长密集断口（`0 < dy <= 300`、`|dx| <= 36 + 0.25 * dy`）。
-  - `mix`：在重复深度采样笔画上加权融合三种法向修正估计：
-    $$z_{\text{mix}} = 0.45 \cdot \text{perp} + 0.35 \cdot \text{multiscale} + 0.20 \cdot \text{across}$$
-    其中 `perp` 沿 9 行平滑法向内收折返点，`multiscale` 依据 3 行与 9 行切向一致性加权内收同深度成对端点，`across` 做上限 3 px 的纯横向内收。深度坐标严格裁剪在原 1,600 px 窗口 `[low, low + 1599.999]` 内。
+  - `mix`：在重复深度采样笔画上加权融合三种法向修正估计（`perp` 沿 9 行平滑法向内收折返点，`multiscale` 依据 3 行与 9 行切向一致性加权内收同深度成对端点，`across` 做上限 `3 px` 的纯横向内收）：
+
+```math
+z_{\text{mix}} = 0.45 \cdot z_{\text{perp}} + 0.35 \cdot z_{\text{multiscale}} + 0.20 \cdot z_{\text{across}}
+```
+
+深度坐标严格裁剪在原 1,600 px 窗口 `[low, low + 1599.999]` 内。
 
 ---
 
@@ -85,7 +87,11 @@ D 版基础预处理 (geometry.py + methods.py)             y 坐标 +0.5 px 对
 - **无冲突贪心并查集**：
   - 候选按 `dx + 0.2 * gap` 从小到大排序。
   - 仅当两端点未被占用（`('e', i)`、`('s', j)`）且两根曲线 `a = root(i)` 与 `b = root(j)` **不在任何其他窗口同时出现**时才合并：
-    $$\text{windows}(a) \cap \text{windows}(b) = \{t\}$$
+
+```math
+\text{windows}(a) \cap \text{windows}(b) = \{t\}
+```
+
 - **1,000 口测试井实际效果**：在 **46** 口井内完成 **51** 次可靠合并。
 
 ---
@@ -106,33 +112,46 @@ D 版基础预处理 (geometry.py + methods.py)             y 坐标 +0.5 px 对
 2. **预处理对齐（[`src/h20_pipeline.py`](src/h20_pipeline.py) 中的 `prepare_aux_hints()`）**：
    - 预筛 `rank < 2`、`rank < deficit`、`novelty > 0.4`、`span >= 250`，再执行与主预测完全一致的 D 版预处理（`gaps` → `wide` → `tiny+same+long+mix`）。
 3. **最终严格投票门槛（`supplement(curves, hints, 'votes')`）**：
-   - 必须**同时**得到邻窗计数缺口和独立模型多出条数的支持：
-     $$\text{rank} < \min(\text{deficit},\; \text{lead}), \quad \text{rank} < 2, \quad \text{novelty} > 0.55, \quad \text{span} \ge 310$$
-   - 保留原有空白断点：入选片段按 `y` 排序后直接追加，不强行跨空隙连线。
+   - 必须**同时**得到邻窗计数缺口和独立模型多出条数的支持，并按 `y` 排序后直接追加以保留原有空白断点：
+
+```math
+\text{rank} < \min(\text{deficit},\; \text{lead}), \quad \text{rank} < 2, \quad \text{novelty} > 0.55, \quad \text{span} \ge 310
+```
+
 - **1,000 口测试井实际效果**：从 4,176 个初选候选中精选补回 **236** 条独立曲线，涉及 **106** 口井。
 
 ---
 
 ### 3. 第三步：多尺度采样极值转折恢复（`multi`，[`src/optimize.py`](src/optimize.py)）
 
-仅作用于规则采样片段（`len(a) >= 8` 且超过 `80%` 的相邻深度步长 `dy` 等于 `4` 或 `2`）。对满足 `dy_{i-1} = dy_i = step` 的内部点 `i`：
+仅作用于规则采样片段（`len(a) >= 8` 且超过 `80%` 的相邻深度步长 `dy` 等于 `4` 或 `2`）。对满足 `dy[i-1] = dy[i] = step` 的内部点 `i`：
 
-$$x_i' = x_i + \operatorname{clip}\!\Bigl(0.09\,\underbrace{(2x_i - x_{i-1} - x_{i+1})}_{\text{1 步曲率项}} + 0.03\,\underbrace{(2x_i - x_{i-2} - x_{i+2})}_{\text{2 步曲率项}},\; -1.65,\; +1.65\Bigr)$$
+```math
+x_i' = x_i + \mathrm{clip}\left(0.09 \cdot L_1(i) + 0.03 \cdot L_2(i),\; -1.65,\; 1.65\right)
+```
 
-（2 步曲率项作用于 `i ∈ [2, n - 3]`。）修正量为**正号**，可将 2 px / 4 px 稀疏采样造成的转角变钝轻微向外推回，同时保持深度坐标 `y` 不变并四舍五入至 `0.001 px`。
+其中 1 步与 2 步离散曲率项分别为（2 步项作用于 `2 <= i <= n - 3`）：
+
+```math
+L_1(i) = 2x_i - x_{i-1} - x_{i+1}, \qquad L_2(i) = 2x_i - x_{i-2} - x_{i+2}
+```
+
+修正量为**正号**，可将 2 px / 4 px 稀疏采样造成的转角变钝轻微向外推回，同时保持深度坐标 `y` 不变并四舍五入至 `0.001 px`。
 
 ---
 
-### 4. 第四步：密集笔画成对边缘内收（`edge`，[`src/separation.py`](src/separation.py)）
+### 4. 第四步：密集笔画成对边缘内收（`edge`, [`src/separation.py`](src/separation.py)）
 
 仅作用于存在同深度多点采样的密集笔画（`len(unique_y_runs) <= 0.98 * len(a)`）。对每个深度行区间 `[u, v]`：
 
 - 用 25 点滑动均值计算局部重复采样密度 `freq = uniform_filter1d(u != v, size=25)`。
 - 仅在 `u != v` 且 `freq > 0.24` 的位置激活修正。
 - 结合 5 点平滑切线斜率 `k` 计算垂直于曲线的有效宽度 `width = |x_v - x_u| / hypot(1, k)`。
-- 保持深度 `y` 不变（`dy = 0`），将成对左右端点向中心线收缩：
-  $$\Delta x = \operatorname{clip}\bigl((\text{width} - 5) \cdot 0.22,\; 0,\; 1.2\bigr)$$
-  即 `x_u += s * Δx`、`x_v -= s * Δx`（`s = sign(x_v - x_u)`）。
+- 保持深度 `y` 不变（`dy = 0`），按 `x_u += s * Δx`、`x_v -= s * Δx`（`s = sign(x_v - x_u)`）将成对左右端点向中心线收缩：
+
+```math
+\Delta x = \mathrm{clip}\left((\text{width} - 5) \cdot 0.22,\; 0,\; 1.2\right)
+```
 
 - **第 3、4 步在 1,000 口测试井上的总改动**：共调整 **52,723,643** 个顶点（全量共 **247,416,083** 个顶点）。
 
