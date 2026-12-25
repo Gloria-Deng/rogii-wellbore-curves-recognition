@@ -1,6 +1,0 @@
-ref,utc,status,description,public
-60151445,2026-12-20 06:16:37.493000,COMPLETE,"H20 - complementary fragments, independent recovery and multiscale turns",0.8555
-60151418,2026-12-20 06:15:55.943000,COMPLETE,"E20 - depth counts, independent recovery and slope-adjusted curvature",0.8555
-60151362,2026-12-20 06:14:40.993000,COMPLETE,I20 - one-to-one unambiguous track assignment and independent recovery,0.8555
-60151357,2026-12-20 06:14:35,COMPLETE,F20 - conservative fragment association and bounded turns,0.8553
-60151253,2026-12-20 06:12:18,COMPLETE,G20 - retain all identities and refine sampled extrema,0.8555

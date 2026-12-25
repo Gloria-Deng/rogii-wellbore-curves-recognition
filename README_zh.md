@@ -4,9 +4,13 @@
   </a>
 </p>
 
-# ROGII 2 — 测井曲线实例分割与几何优化
+# ROGII 2 — 测井曲线识别（`H20` 最终方案）
 
-**Kaggle [ROGII 2 - Wellbore Curve Tracing](https://www.kaggle.com/competitions/rogii-2-wellbore-curve-tracing)** 竞赛完整工程仓库。任务目标是从扫描超长测井栅格图像中精确提取原图坐标下的独立连续折线。
+本仓库**仅保留最终选定的 `H20` 方案**（`wide+votes+multi+edge`，Kaggle 提交编号 `60151445`），对应竞赛 [**ROGII 2 - Wellbore Curve Tracing**](https://www.kaggle.com/competitions/rogii-2-wellbore-curve-tracing)。
+
+- **私榜分数（Private Score）**：**`0.8634`**
+- **公榜分数（Public Score）**：**`0.8555`**
+- **最终排名**：**第 `172` 名 / `725` 队**（前 **23.7%**，共提交 36 次）
 
 竞赛按互不重叠的 **1,600 像素深度窗口** 评估 **Curve-PQ**（每口井最多 **300 条曲线**，单条曲线弧长上限 **2 × 10⁶ px**）：
 
@@ -16,111 +20,140 @@ $$\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{
 
 ---
 
-## 最终排名与核心提交
+## `H20` 核心思路
 
-- **最终私榜排名**：**第 172 名 / 725 队**（前 **23.7%**，较公榜 #155 下调 17 名，共提交 36 次）
-- **最佳选定提交（`H20`，编号 `60151445`）**：**私榜 `0.8634` / 公榜 `0.8555`**
-- **保守备选提交（`F20`，编号 `60151357`）**：**私榜 `0.8632` / 公榜 `0.8553`**
-- **全周期提升**：公榜 `0.7422` → **`0.8555`**（**`+0.1133`**）｜私榜 `0.7634` → **`0.8634`**（**`+0.1000`**）
+`H20` 以经过 D 版几何预处理的上游预测（基于 [MatveyVarfolomeev 的 Apache-2.0 Risk-Aware Curve Editing 方案](https://www.kaggle.com/code/matveyvarfolomeev/rogii-curve-pq-risk-aware-curve-editing)）为输入，在不重跑光栅推理、不引入高风险强制合并的前提下，定向解决测井折线提取中的**三类正交误差**：
 
-![Kaggle 最终私榜排名 #172 / 725](assets/final_leaderboard.png)
-
-![Kaggle 最终选定提交记录](assets/final_submissions.jpg)
-
-> 说明：公榜占测试井的 30%，私榜占其余 70%（2026 年 12 月 21 日截止并最终定榜）。**H20** 与 **F20** 均在私榜揭晓前依据跨井留出验证与跨配置稳定性提前选定（见 `results/dec20_selection.txt`）。
-
----
-
-## 完整里程碑与榜单成绩
-
-| 阶段 | 提交编号 | 配置 / 方法 | 公榜 LB | 私榜 LB | 备注 |
-|---|---|---|---:|---:|---|
-| **最终最佳（已选定 ✓）** | `60151445` | **`H20`**：互补碎片接续 + 跨模型补线 + 多尺度转折恢复 | **0.8555** | **0.8634** | **公榜与私榜双料最高** |
-| 12-20 — E20 | `60151418` | `E20`：深度计数约束 + 独立补线 + 斜率自适应曲率 | 0.8555 | 0.8633 | 公榜并列 |
-| 12-20 — I20 | `60151362` | `I20`：无歧义一对一匈牙利接续 + 独立补线 | 0.8555 | 0.8633 | 公榜并列 |
-| 12-20 — G20 | `60151253` | `G20`：保留全部实例归属 + 仅修正采样极值 | 0.8555 | 0.8633 | 纯定位消融 |
-| **12-20 — F20（已选定 ✓）** | `60151357` | **`F20`**：保守片段关联 + 有界转折修正（无补线） | 0.8553 | 0.8632 | 10/10 密集留出井全涨 |
-| 12-19 — B | `60109396` | 短中断接续 + 切线引导深度修正 | 0.8555 | 0.8633 | 第二轮优化 |
-| 12-19 — C | `60109442` | 斜率自适应坐标下的双边缘配对修正 | 0.8553 | 0.8633 | 第二轮优化 |
-| 12-19 — A | `60109349` | 两种局部法线估计一致性修正 | 0.8552 | 0.8631 | 第二轮优化 |
-| 12-19 — D | `60109419` | 局部几何集成（`0.45/0.35/0.20`）+ 密集连续性 | 0.8551 | 0.8630 | 12-20 阶段基准 |
-| 12-19 — 首轮 | `60108033` | 密集笔画同窗断点接续 + 有界宽度横向修正 | 0.8550 | 0.8630 | 较 `59986757` +0.0003 |
-| 12-17 — 交换切分 | `59986757` | Open pair-swap cuts `0.02/0.60/0.22` | 0.8547 | 0.8626 | 12-19 阶段起点 |
-| 12-16 — 上游复现 | `59950189` | 复现 [MatveyVarfolomeev Risk-Aware Curve Editing](https://www.kaggle.com/code/matveyvarfolomeev/rogii-curve-pq-risk-aware-curve-editing) | 0.8545 | 0.8623 | 1,000 井全量基准 |
-| 12-16 — 多重拷贝 | `59947895` | `mp300` + RGB 多重曲线拷贝 | 0.7532 | 0.7836 | 自研模型族最高 |
-| 12-16 — 端点合并 | `59940903` | `mp300` + 端点 ID 合并（`GAP600`, `DX20`） | 0.7531 | 0.7810 | 用作独立补线辅助源 |
-| 12-15 — 短线剪枝 | `59924008` | `m5a_ema` `NR200 / GAP600` + 删除 `<300` 非空点曲线 | 0.7519 | 0.7802 | 删除 `170 / 10,432` 条 |
-| 12-09 — 解码调优 | `59611082` | `m5a_ema` + `NR200 / GAP600 / THR90 / ABSORB=0` | 0.7514 | 0.7804 | 48 井验证 `0.75933` |
-| 12-08 — c1 解码 | `59559795` | `m5a_ema` + `NR45 / GAP300 / THR90 / ABSORB=0` | 0.7416 | 0.7713 | 48 井验证 `0.74947` |
-| 12-06 — 复训 | `59463101` | `m2`（b01–b09, 8 ep）+ 深度感知筛选（807 井） | 0.7490 | 0.7623 | 早期微调版本 |
-| 12-03 — 首次提交 | `59295373` | 深度区间学习筛选（`learned_recall`） | 0.7422 | 0.7634 | 初始完整管线 |
-
-> **开源致谢与说明**：`0.8545 → 0.8555`（私榜 `0.8623 → 0.8634`）阶段基于 [MatveyVarfolomeev](https://www.kaggle.com/code/matveyvarfolomeev/rogii-curve-pq-risk-aware-curve-editing) 发布的 Apache-2.0 推理与训练管线，并以我们独立产出的 `m5a`/`mp300` 预测（`59940903`）作为跨模型漏线恢复来源。早期独立模型（`0.7422 → 0.7532`）基于 [Simon Makumi](https://www.kaggle.com/code/mufasasimon/rogii-u-net-pixel-embeddings-lb-0-5999) 的 ResNet34-UNet 像素嵌入思路及 [Aeterna Research (`1f4aa49`)](https://github.com/Aeterna-Data-AI-ML-Research/ROGII-Wellbore-curves-recognition/tree/1f4aa49) 的生产图解码器。
-
----
-
-## 系统架构概览
+1. **同一 1,600 px 窗口内的曲线身份断裂（`wide`）**：一条连续曲线在交叉或褪色处断开，会同时产生 `missed`（匹配 F 分下降）和 `spurious`（多出碎段）双重惩罚。`H20` 仅在两条片段**跨窗无身份冲突**且两端深度跨度均达标（`>= 48` 行）时接续。
+2. **密集深度窗口中的独立漏线（`votes`）**：当某窗口的长曲线条数少于相邻窗口时，引入独立辅助模型（我们自研 `m5a`/`mp300` 管线的 `59940903` 预测）补充确实缺失的并行曲线，并严格限制深度格覆盖率、新颖度距离和计数缺口。
+3. **规则采样曲线与密集重复采样笔画的相反几何偏差（`multi` + `edge`）**：
+   - **规则采样曲线（步长 `step = 2` 或 `4` 行）**在急弯处因离散采样而略微“切角”，`multi` 使用**正号有界**的一阶与二阶离散拉普拉斯算子恢复曲率极值。
+   - **密集重复采样笔画**在同一深度行上有左右成对边缘顶点，包络偏宽，`edge` 在保持深度 `y` 不变的前提下将成对端点略微**向内收缩**至中心线。
 
 ```text
-阶段 1：独立 ResNet34-UNet 与嵌入解码器 (src/*.py，公榜 0.7422 -> 0.7532)
-  ├── train4_k.py / train5_k.py       # 7 通道语义 + Pull/Push 实例嵌入 DDP 训练器（EMA）
-  ├── embedding_decoder.py            # 概率游程 + 嵌入门控并查集桥接解码器 (NR200/GAP600/ABSORB=0)
-  ├── select_curves.py                # 深度区间曲线质量学习筛选回归器
-  └── metric.py / verify_sub.py       # 官方 1,600 px Curve-PQ 评测引擎与归档校验器
-
-阶段 2：12 月 19 日笔画几何修正与法线集成 (src/dec19/*.py，公榜 0.8547 -> 0.8555)
-  ├── geometry.py                     # 同窗密集笔画断点接续与有界宽度横向修正 (60108033)
-  └── methods.py                      # A（法线一致性）、B（切线深度）、C（双边缘）、D（0.45/0.35/0.20 混合）
-
-阶段 3：12 月 20 日最终 H20 管线 (src/dec20/*.py，私榜 0.8634 / 公榜 0.8555)
-  ├── separation.py                   # 窗口切分、互补碎片连接（两端跨度 >= 48 行）与笔画重塑
-  ├── continuity.py                   # 深度计数约束与无歧义一对一匈牙利接续 (E20 / I20)
-  ├── recovery.py                     # 跨模型独立漏线补充（>=310/400 深度格、>55% 格远离现有曲线）
-  └── optimize.py / policies.py       # 多尺度采样极值转折恢复与五方案统一调度器 (E/F/G/H/I)
+上游主预测 (59986757)                                独立辅助模型预测 (59940903)
+  │                                                   │
+  ▼                                                   ▼
+D 版基础预处理 (geometry.py + methods.py)             y 坐标 +0.5 px 对齐
+  gaps('initial' -> 'dense') -> adjust('wide')        recovery.suggest()
+  -> apply('tiny+same+long+mix')                      -> 筛选 (rank<2, deficit>rank, nov>0.4, span>=250)
+  │                                                   -> 执行完全相同的 D 版预处理
+  └──────────────────────────┬────────────────────────┘
+                             ▼
+                  H20 策略: wide+votes+multi+edge (h20_pipeline.py / optimize.py)
+                    [1] wide  : separation.connect(curves, 'wide')
+                    [2] votes : recovery.supplement(curves, hints, 'votes')
+                    [3] multi : optimize.detail(seg, 'multi')
+                    [4] edge  : separation.reshape(seg, 'edge')
+                             │
+                             ▼
+                 官方解析器逐井校验 (metric._parse_curves)
+                             │
+                             ▼
+               提交 60151445 -> 私榜 0.8634 / 公榜 0.8555（第 172 名）
 ```
 
 ---
 
-## 核心技术与验证结果
+## 代码实现详解
 
-### 1. 12 月 19 日：密集笔画几何修正（`src/dec19/`）
-以 `59986757`（公榜 `0.8547`、私榜 `0.8626`）为起点：
-- **首轮优化（`60108033`，`dense+wide`）**：
-  - 仅在两侧均出现同深度多点采样时，接续同窗断点（`0 < dy <= 90`，`|dx| <= 12 + 3*dy`）。
-  - 对折返中间点按 `clip((min(|d1|, |d2|) - 5) * 0.32, 0, 2)` 向内修正横向位置，保持深度坐标不变。
-  - **1,000 口测试井**：在 930 井接续 **42,675** 个断点，在 999 井修正 **68,457,078** 个顶点（总计 **246,527,709** 个顶点）。
-  - **72 井代理验证**（`results/dec19_statistics.txt`）：平均 **`+0.003364`**（`0.794461` → `0.797826`，95% Bootstrap 区间 `[+0.002389, +0.004476]`，**61 升 / 11 降**；密集井 >5 条/窗：**28 升 / 0 降**，`+0.006305`）。
-- **第二轮优化（`A`、`B`、`C`、`D`，见 `src/dec19/methods.py`）**：
-  - `D` 混合 `0.45 * perp + 0.35 * multiscale + 0.20 * across` 并接续密集断点，在 24 口复核井平均提高最多（`+0.003198`，区间 `[+0.001741, +0.004981]`，**21 升 / 3 降**，19/24 井在 4 种预测配置下全部提高；见 `results/dec19_four_stability.csv`）。
-  - `B` 在 12-19 四版中取得最高公榜（`0.8555`，私榜 `0.8633`）；`D` 作为 12-20 阶段的统一基准。
+### 0. D 版基础几何预处理（[`src/geometry.py`](src/geometry.py)、[`src/methods.py`](src/methods.py)）
 
-### 2. 12 月 20 日：碎片关联、独立补线与多尺度转折恢复（`src/dec20/`）
-在 `D` 版基础上构造五组方案（`E`、`F`、`G`、`H`、`I`），在 **24 口整井复核集**（4 套预测配置）、**40 口新井局部窗口**与 **94 口去重整井**上系统对比（`results/dec20_delivery.csv`）。提交前即预选 **`H`（`wide+votes+multi+edge`）** 为首选（`results/dec20_selection.txt`）。
+在 `H20` 四步执行前，主预测和辅助模型候选片段都会经过相同的几何归一化（见 [`src/h20_pipeline.py`](src/h20_pipeline.py) 中的 `preprocess_base_d()`），保证补线片段与主预测的形态分布一致：
 
-#### 跨井验证相对 `D` 版的平均变化（`results/dec20_delivery.csv`）
+- **`gaps(parts, 'initial')` 与 `gaps(parts, 'dense')`**（[`src/geometry.py`](src/geometry.py)）：仅当相邻两段均出现同深度多点采样（`np.any(np.diff(y) == 0)`）且同属一个 1,600 px 窗口时，按 `0 < dy <= 90`、`|dx| <= 12 + 3 * dy` 接续断点。
+- **`adjust(a, 'wide')`**（[`src/geometry.py`](src/geometry.py)）：对跨度 `0 <= y_{i+1} - y_{i-1} <= 2` 且出现横向折返（`d_1 * d_2 > 0`，`d_1 = x_i - x_{i-1}`、`d_2 = x_i - x_{i+1}`）的连续三点，将中间顶点向内拉回：
+  $$\Delta x_i = -\operatorname{sign}(d_1) \cdot \operatorname{clip}\bigl((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\bigr)$$
+- **`apply(curves, 'tiny+same+long+mix')`**（[`src/methods.py`](src/methods.py)）：
+  - `tiny`、`same`、`long`：分别闭合极短断点（`0 < dy <= 48`、`|dx| <= 14 + 5 * dy`）、微小回退（`-2 <= dy <= 0`、`|dx| < 25`）及较长密集断口（`0 < dy <= 300`、`|dx| <= 36 + 0.25 * dy`）。
+  - `mix`：在重复深度采样笔画上加权融合三种法向修正估计：
+    $$z_{\text{mix}} = 0.45 \cdot \text{perp} + 0.35 \cdot \text{multiscale} + 0.20 \cdot \text{across}$$
+    其中 `perp` 沿 9 行平滑法向内收折返点，`multiscale` 依据 3 行与 9 行切向一致性加权内收同深度成对端点，`across` 做上限 3 px 的纯横向内收。深度坐标严格裁剪在原 1,600 px 窗口 `[low, low + 1599.999]` 内。
 
-| 方案 | 策略 | 24 口整井 | 10 口密集井 | 升 / 降（整井） | 40 口新井局部窗 | 14 口密集新井 | 公榜 / 私榜 |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **E** | `balanced+votes+normal+edge` | `+0.000687` | `+0.001381` | 17 / 7 | `+0.005877` | `+0.003049` | `0.8555` / `0.8633` |
-| **F**（已选定 ✓） | `shape+conserve+edge` | `+0.000975` | `+0.002073` | 19 / 5（密集 **10/10**） | `+0.002836` | `+0.001273` | `0.8553` / `0.8632` |
-| **G** | `strong+edge` | `+0.000271` | `+0.000382` | 18 / 6 | `+0.006034` | `+0.002645` | `0.8555` / `0.8633` |
-| **H**（已选定 ✓） | `wide+votes+multi+edge` | **`+0.001232`** | **`+0.002689`** | 18 / 6 | `+0.005976` | **`+0.003203`** | **`0.8555` / `0.8634`** |
-| **I** | `unique+votes+curve+edge` | `+0.000616` | `+0.001210` | 17 / 7 | `+0.005714` | `+0.002870` | `0.8555` / `0.8633` |
+---
 
-- 在 **1,000 口测试井**（`results/dec20_packages.csv`）上，**H20** 完成 **51** 次碎片合并（涉及 46 井），从 `59940903` 的 4,176 个候选中精选补回 **236** 条独立曲线（涉及 106 井，要求覆盖 `>= 310/400` 深度格且 `> 55%` 格与现有曲线相距 `> 12 px`，每窗最多 2 条），并修正 **52,723,643** 个顶点（总计 **247,416,083** 个顶点）。
-- 将短端合并门槛限制为 **`>= 48` 行**，有效排除了跨窗伪短碎段（最初 5,446 组候选中 5,400 组短端跨度 `<= 30` 行）。
+### 1. 第一步：互补碎片接续（`wide`，[`src/separation.py`](src/separation.py)）
 
-#### `H20` 逐项消融对照（`results/dec20_contrast.csv`，10,000 次整井重抽样）
+`partition(curves)` 按窗口号 `t = floor(y / 1600)` 切分折线并保留原曲线 ID `i`。在每个窗口 `t` 内，`connect(curves, 'wide')` 检查有序片段对 `(i, j)`（深度范围分别为 `[x, y]` 和 `[l, r]`）：
+
+- **端点与跨度门槛**：
+  - 上游片段 `i` 未贴近窗口下边界（`y < 1600 * t + 1590`）。
+  - 纵向间隙满足 `-2 <= l - y <= 560`（允许最多 2 px 重叠）。
+  - 合并后总跨度 `r - x >= 320` 行。
+  - **短端保护**：`min(y - x, r - l) >= 48` 行（测试集最初 5,446 组候选中，有 5,400 组短端跨度不超过 30 行，加上该门槛后彻底剔除了伪短碎段）。
+  - 横向距离限制：`|x_end(i) - x_start(j)| < 38 + 0.5 * max(l - y, 0)`。
+- **无冲突贪心并查集**：
+  - 候选按 `dx + 0.2 * gap` 从小到大排序。
+  - 仅当两端点未被占用（`('e', i)`、`('s', j)`）且两根曲线 `a = root(i)` 与 `b = root(j)` **不在任何其他窗口同时出现**时才合并：
+    $$\text{windows}(a) \cap \text{windows}(b) = \{t\}$$
+- **1,000 口测试井实际效果**：在 **46** 口井内完成 **51** 次可靠合并。
+
+---
+
+### 2. 第二步：跨模型独立漏线恢复（`votes`，[`src/recovery.py`](src/recovery.py)）
+
+将主预测（`main`）与辅助预测（`second`，纵向 `+0.5 px` 对齐）分别投影到每个 1,600 px 窗口内的 **400 个 4 行深度格**（`bin = floor((y - 1600 * t) / 4)`），每格取横向均值 `x`（无点处记为 `NaN`）。
+
+1. **候选提取（`suggest(main, second)`）**：
+   - 取相邻窗口 `[t-2, t-1, t+1, t+2]` 的长曲线数（有效格 `> 165`）中位数作为期望条数 `target`。
+   - 仅处理**密集窗口**：`max(target, n_main_long, n_aux_long) >= 5`。
+   - 计算缺口 `deficit = target - n_main_long` 与辅助领先数 `lead = n_aux_long - n_main_long`。
+   - 仅当辅助曲线 `j`（有效格 `m[j] >= 220`）同时满足以下条件时入选：
+     - **低重合度**：与主预测中每条较长曲线（`n >= 90`）在重叠格上距 `<= 9 px` 的比例均 `<= 0.55`。
+     - **高新颖度**：至少 `30%` 的有效格与**所有**主曲线距离 `> 12 px`。
+     - **组内去重**：与同窗先入选辅助曲线距 `< 10 px` 的重合比例 `<= 60%`。
+   - 按 `(邻窗端点匹配数, 新颖度, 有效格跨度, j)` 降序排名。
+2. **预处理对齐（[`src/h20_pipeline.py`](src/h20_pipeline.py) 中的 `prepare_aux_hints()`）**：
+   - 预筛 `rank < 2`、`rank < deficit`、`novelty > 0.4`、`span >= 250`，再执行与主预测完全一致的 D 版预处理（`gaps` → `wide` → `tiny+same+long+mix`）。
+3. **最终严格投票门槛（`supplement(curves, hints, 'votes')`）**：
+   - 必须**同时**得到邻窗计数缺口和独立模型多出条数的支持：
+     $$\text{rank} < \min(\text{deficit},\; \text{lead}), \quad \text{rank} < 2, \quad \text{novelty} > 0.55, \quad \text{span} \ge 310$$
+   - 保留原有空白断点：入选片段按 `y` 排序后直接追加，不强行跨空隙连线。
+- **1,000 口测试井实际效果**：从 4,176 个初选候选中精选补回 **236** 条独立曲线，涉及 **106** 口井。
+
+---
+
+### 3. 第三步：多尺度采样极值转折恢复（`multi`，[`src/optimize.py`](src/optimize.py)）
+
+仅作用于规则采样片段（`len(a) >= 8` 且超过 `80%` 的相邻深度步长 `dy` 等于 `4` 或 `2`）。对满足 `dy_{i-1} = dy_i = step` 的内部点 `i`：
+
+$$x_i' = x_i + \operatorname{clip}\!\Bigl(0.09\,\underbrace{(2x_i - x_{i-1} - x_{i+1})}_{\text{1 步曲率项}} + 0.03\,\underbrace{(2x_i - x_{i-2} - x_{i+2})}_{\text{2 步曲率项}},\; -1.65,\; +1.65\Bigr)$$
+
+（2 步曲率项作用于 `i ∈ [2, n - 3]`。）修正量为**正号**，可将 2 px / 4 px 稀疏采样造成的转角变钝轻微向外推回，同时保持深度坐标 `y` 不变并四舍五入至 `0.001 px`。
+
+---
+
+### 4. 第四步：密集笔画成对边缘内收（`edge`，[`src/separation.py`](src/separation.py)）
+
+仅作用于存在同深度多点采样的密集笔画（`len(unique_y_runs) <= 0.98 * len(a)`）。对每个深度行区间 `[u, v]`：
+
+- 用 25 点滑动均值计算局部重复采样密度 `freq = uniform_filter1d(u != v, size=25)`。
+- 仅在 `u != v` 且 `freq > 0.24` 的位置激活修正。
+- 结合 5 点平滑切线斜率 `k` 计算垂直于曲线的有效宽度 `width = |x_v - x_u| / hypot(1, k)`。
+- 保持深度 `y` 不变（`dy = 0`），将成对左右端点向中心线收缩：
+  $$\Delta x = \operatorname{clip}\bigl((\text{width} - 5) \cdot 0.22,\; 0,\; 1.2\bigr)$$
+  即 `x_u += s * Δx`、`x_v -= s * Δx`（`s = sign(x_v - x_u)`）。
+
+- **第 3、4 步在 1,000 口测试井上的总改动**：共调整 **52,723,643** 个顶点（全量共 **247,416,083** 个顶点）。
+
+---
+
+## 验证与消融结果
+
+在 24 口整井复核集（4 套代理预测配置，基准 `D = 0.855798`）上的逐项消融（10,000 次整井 Bootstrap 重抽样）：
 
 | 对照项 | 24 口整井均差 | 95% Bootstrap 区间 | 10 口密集井均差 |
 |---|---:|---:|---:|
-| 仅改定位（`H_position` vs `D`） | `+0.000271` | `[+0.000088, +0.000508]` | `+0.000382` |
-| 加入碎片合并（`H` vs `H_no_join`） | **`+0.000947`** | `[+0.000156, +0.002027]` | **`+0.002272`** |
-| 加入跨模型补线（`H` vs `H_no_add`） | `+0.000015` | `[-0.000124, +0.000135]` | `+0.000035` |
-| `H` 相对保守版 `F` | `+0.000257` | `[-0.000090, +0.000791]` | `+0.000616` |
+| **`H20` 相对 `D`（完整方案）** | **`+0.001232`**（`0.857030`） | `[+0.000369, +0.002392]` | **`+0.002689`**（9 升 / 1 降） |
+| 仅改定位（`multi + edge` vs `D`） | `+0.000271` | `[+0.000088, +0.000508]` | `+0.000382` |
+| 加入碎片合并（`H20` vs `H20_no_join`） | **`+0.000947`** | `[+0.000156, +0.002027]` | **`+0.002272`** |
+| 加入跨模型补线（`H20` vs `H20_no_add`） | `+0.000015` | `[-0.000124, +0.000135]` | `+0.000035` |
 
-#### 密集复核井得分分解（`results/dec20_limits.csv`）
-在 10 口密集复核井（均值 `7.36` 条标注/窗）上，**H20** 得分为 `0.740991`。将现有配对全部精准定位可升至 `0.784371`（`+0.043380`）；在固定每窗预测条数下重新最优配对可达 `0.816330`（`+0.031959`）。剩余 **`0.183670`** 完全来自预测条数与标注条数的偏差（理论上限 `2 * min(G, P) / (G + P)`），说明后续突破空间在于密集曲束的实例计数与分离建模。
+- 在与原 94 井无交集的 **40 口新井局部窗口** 上，`H20` 平均提高 **`+0.005976`**（33 升 / 7 降；其中 14 口密集井 **`+0.003203`**）。
+- **密集复核井（10 口）损失分解**（`H20 = 0.740991`）：
+  - 若现有配对全部精确定位 → `0.784371`（`+0.043380`）。
+  - 若固定每窗预测条数并重新最优配对 → `0.816330`（`+0.031959`）。
+  - 剩余来自条数偏差（`2 * min(G, P) / (G + P)`）→ `0.183670`。
 
 ---
 
@@ -128,33 +161,19 @@ $$\text{Curve-PQ} = \frac{\sum F}{P + 0.5 \cdot \text{missed} + 0.5 \cdot \text{
 
 ```text
 rogii-wellbore-curves-recognition/
-├── assets/
-│   ├── final_leaderboard.png          # Kaggle 最终私榜排名 #172 / 725 (0.8634)
-│   └── final_submissions.jpg          # Kaggle 最终提交记录截图 (H20, E20, I20, F20)
-├── results/
-│   ├── dec19_statistics.txt           # 12-19 阶段 72 井验证统计与得分上限
-│   ├── dec19_complexity.csv           # 按曲线密度分组误差分析
-│   ├── dec19_four_*.csv               # A-D 方案汇总、稳定性、密度分层、对照及上限
-│   ├── dec20_submitted.csv            # E/F/G/H/I 官方提交记录与成绩
-│   ├── dec20_selection.txt            # 上传前预选记录（H 首选，F 保守备选）
-│   ├── dec20_packages.csv             # 千井测试集修改统计
-│   ├── dec20_delivery.csv             # 整井复核、新井与 94 井全量分组汇总
-│   ├── dec20_contrast.csv             # 逐项消融对照（10,000 次重抽样）
-│   └── dec20_limits.csv               # 定位 / 配对 / 条数偏差损失分解
 ├── src/
-│   ├── train4_k.py / train5_k.py      # ResNet34-UNet 语义与邻近排斥嵌入 DDP 训练器
-│   ├── embedding_decoder.py           # 概率游程与嵌入门控并查集桥接解码器 (NR200/GAP600)
-│   ├── tracer2.py                     # 逐行斜率追踪对照实验
-│   ├── select_curves.py               # 深度区间曲线质量学习筛选器
-│   ├── fquality.py / smooth_curve.py / merge_frag.py / prune_len.py
-│   ├── metric.py / results.py / verify_sub.py / verify_ids.py
-│   ├── dec19/                         # geometry.py, methods.py, complexity.py, report.py, risk.py, summarize.py
-│   └── dec20/                         # policies.py, separation.py, continuity.py, recovery.py, optimize.py, contrast.py, limits.py, choice.py
+│   ├── h20_pipeline.py    # H20 端到端入口（preprocess_base_d、prepare_aux_hints、run_h20）
+│   ├── policies.py        # 最终策略定义：H = 'wide+votes+multi+edge'
+│   ├── optimize.py        # 多尺度采样极值恢复（'multi'）与 revise() 调度器
+│   ├── separation.py      # 窗口切分、互补碎片连接（'wide'）与密集边缘内收（'edge'）
+│   ├── recovery.py        # 跨模型深度剖面候选提取与投票门槛（'votes'）
+│   ├── geometry.py        # 基础预处理：initial/dense 断点接续与 'wide' 折返修正
+│   ├── methods.py         # D 版基础几何集成（'tiny+same+long+mix'）
+│   └── metric.py          # 官方 1,600 px Curve-PQ 评测器与折线解析器
 ├── tests/
-│   ├── test_decoder.py                # 并轨分离单元测试
-│   └── test_dec20_geometry.py         # 12-19/20 几何修正、碎片关联、独立补线与 H20 端到端单元测试
-├── README.md                          # 英文主文档
-├── README_zh.md                       # 中文文档
+│   └── test_h20.py        # 覆盖 H20 全部阶段与官方解析校验的单元测试
+├── README.md              # 英文主文档
+├── README_zh.md           # 中文文档
 ├── requirements.txt
 └── LICENSE
 ```
@@ -166,9 +185,26 @@ rogii-wellbore-curves-recognition/
 ```bash
 pip install -r requirements.txt
 
-# 1. 运行全部单元测试（嵌入解码器 + 12-19/20 几何与 H20 管线）
+# 运行全部 H20 单元测试
 python -m unittest discover -s tests -p "test_*.py" -v
-
-# 2. 对已有千井预测压缩包执行严格格式与 ID 校验
-python src/verify_sub.py outputs/submission.csv.zip
 ```
+
+```python
+import sys
+sys.path.insert(0, "src")
+
+from h20_pipeline import run_h20
+
+# base_curves: list[list[np.ndarray]]，单口井的 D 版预处理折线（每段形状 (N, 2) [x, y]）
+# aux_curves:  可选，独立辅助模型的原始折线，用于密集窗口漏线恢复
+curves_h20, (merges, added_tracks, modified_vertices) = run_h20(
+    base_curves,
+    aux_curves=aux_curves,
+)
+```
+
+---
+
+## 开源致谢
+
+`H20` 之前的上游推理与训练基线（`59986757`）基于 [MatveyVarfolomeev](https://www.kaggle.com/code/matveyvarfolomeev/rogii-curve-pq-risk-aware-curve-editing) 发布的 Apache-2.0 公开方案。独立补线辅助源（`59940903`）来自我们自研的 ResNet34-UNet 像素嵌入模型，参考了 [Simon Makumi](https://www.kaggle.com/code/mufasasimon/rogii-u-net-pixel-embeddings-lb-0-5999) 与 [Aeterna Research (`1f4aa49`)](https://github.com/Aeterna-Data-AI-ML-Research/ROGII-Wellbore-curves-recognition/tree/1f4aa49)。

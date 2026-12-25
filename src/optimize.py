@@ -1,6 +1,5 @@
 from separation import *
 from recovery import suggest,supplement
-from continuity import relink
 
 def detail(a,kind):
     if len(a)<8:return a

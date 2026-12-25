@@ -1,3 +1,0 @@
-2026-12-20. Before the first submission.
-Submit G, E, F, H, I. Prefer H for the highest mean gain on held-out full wells and dense subsets of both validation groups. Prefer F for the conservative alternative with 10 out of 10 dense full wells improved and no supplemental tracks.
-Sun Dec 20 06:06:36 AM UTC 2026
