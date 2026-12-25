@@ -56,10 +56,10 @@ flowchart TD
 在 `H20` 四步执行前，主预测和辅助模型候选片段都会经过相同的几何归一化（见 [`src/h20_pipeline.py`](src/h20_pipeline.py) 中的 `preprocess_base_d()`），保证补线片段与主预测的形态分布一致：
 
 - **`gaps(parts, 'initial')` 与 `gaps(parts, 'dense')`**（[`src/geometry.py`](src/geometry.py)）：仅当相邻两段均出现同深度多点采样（`np.any(np.diff(y) == 0)`）且同属一个 1,600 px 窗口时，按 `0 < dy <= 90`、`|dx| <= 12 + 3 * dy` 接续断点。
-- **`adjust(a, 'wide')`**（[`src/geometry.py`](src/geometry.py)）：对跨度 `0 <= y[i+1] - y[i-1] <= 2` 且出现横向折返（$d_1 \cdot d_2 > 0$，其中 $d_1 = x_i - x_{i-1}$、$d_2 = x_i - x_{i+1}$）的连续三点，将中间顶点向内拉回：
+- **`adjust(a, 'wide')`**（[`src/geometry.py`](src/geometry.py)）：对跨度 `0 <= y[i+1] - y[i-1] <= 2` 且出现横向折返的连续三点，将中间顶点向内拉回：
 
 ```math
-\Delta x_i = -\mathrm{sign}(d_1) \cdot \mathrm{clip}\left((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\right)
+\Delta x_i = -\mathrm{sign}(d_1) \cdot \mathrm{clip}\left((\min(|d_1|, |d_2|) - 5) \cdot 0.32,\; 0,\; 2\right), \quad d_1 = x_i - x_{i-1},\; d_2 = x_i - x_{i+1},\; d_1 d_2 > 0
 ```
 
 - **`apply(curves, 'tiny+same+long+mix')`**（[`src/methods.py`](src/methods.py)）：
